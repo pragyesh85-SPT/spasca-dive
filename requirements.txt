@@ -1,0 +1,12 @@
+comtypes==1.4.16
+numpy==2.4.3
+pillow==11.1.0
+sounddevice==0.5.5
+faster-whisper==1.2.1
+winrt-runtime==3.2.1
+winrt-Windows.Foundation==3.2.1
+winrt-Windows.Foundation.Collections==3.2.1
+winrt-Windows.Globalization==3.2.1
+winrt-Windows.Media.SpeechRecognition==3.2.1
+PySide6-Essentials==6.12.1
+shiboken6==6.12.1
