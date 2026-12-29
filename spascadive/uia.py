@@ -46,7 +46,9 @@ class Reader:
         from comtypes.gen import UIAutomationClient as U
 
         self.U = U
-        self.api = comtypes.client.CreateObject(U.CUIAutomation, interface=U.IUIAutomation)
+        self.api = comtypes.client.CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2)
+        # Windows waits up to 20 s for a program that hangs. Nobody else would.
+        self.api.ConnectionTimeout, self.api.TransactionTimeout = 1500, 4000
         self.cache = self.api.CreateCacheRequest()
         for prop in (NAME, TYPE, RECT, ENABLED, PASSWORD, TOGGLE, SELECTED):
             self.cache.AddProperty(prop)

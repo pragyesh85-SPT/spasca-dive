@@ -85,6 +85,9 @@ user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintyp
 user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.IsIconic.argtypes = [wintypes.HWND]
+user32.IsWindow.argtypes = [wintypes.HWND]
+user32.IsHungAppWindow.argtypes = [wintypes.HWND]
+user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
@@ -298,11 +301,29 @@ def foreground_hwnd() -> int:
 _ENUM = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 
-def windows() -> list[Window]:
+def is_overlay(hwnd: int) -> bool:
+    """A window nobody works in: a floating status, a dictation bubble, a
+    toolbar. It is always on top, so it must never pass for the user's app."""
+    style = user32.GetWindowLongW(hwnd, -20) & 0xFFFFFFFF
+    no_activate, tool, app = style & 0x08000000, style & 0x80, style & 0x40000
+    return bool(no_activate or (tool and not app))
+
+
+def not_responding(hwnd: int) -> bool:
+    return bool(user32.IsHungAppWindow(hwnd))
+
+
+def exists(hwnd: int) -> bool:
+    return bool(hwnd and user32.IsWindow(hwnd))
+
+
+def windows(overlays: bool = False) -> list[Window]:
     """Visible titled windows, front to back, without our own."""
     found: list[Window] = []
 
     def each(hwnd, _):
+        if not overlays and is_overlay(hwnd):
+            return True
         if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
             cloaked = wintypes.DWORD()
             dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), 4)

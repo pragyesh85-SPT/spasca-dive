@@ -5,9 +5,15 @@ from __future__ import annotations
 import base64
 import io
 import os
-from concurrent.futures import ThreadPoolExecutor
+import queue
+import threading
+import time
+from concurrent.futures import Future
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Any, Callable
+
+from comtypes import COMError
 
 from . import win
 from .uia import Element, Reader
@@ -21,6 +27,7 @@ class View:
     window: win.Window
     elements: list[Element] = field(default_factory=list)
     text: list[str] = field(default_factory=list)
+    note: str = ""  # why there is nothing to see
 
     @property
     def signature(self) -> int:
@@ -49,41 +56,108 @@ class Picture:
     whole: bool
 
 
-class Eyes:
-    def __init__(self, own_rects: Callable[[], list[tuple[int, int, int, int]]] = lambda: []) -> None:
-        self._own = own_rects
-        self._thread = ThreadPoolExecutor(1, thread_name_prefix="eyes")
-        self._reader: Reader | None = None
-        self._thread.submit(self._get)
+class Unreadable(Exception):
+    """This window cannot be read now. `stuck`: the call never came back."""
 
-    def _get(self) -> Reader:
-        if self._reader is None:
-            self._reader = Reader()
-        return self._reader
+    def __init__(self, stuck: bool = False) -> None:
+        super().__init__("the window could not be read")
+        self.stuck = stuck
+
+
+class _Worker:
+    """The one thread UI Automation runs on. A daemon, so a call that never
+    comes back can be left behind without keeping the app open."""
+
+    def __init__(self, make: Callable[[], Any]) -> None:
+        self._jobs: queue.Queue = queue.Queue()
+        self._make = make
+        threading.Thread(target=self._run, daemon=True, name="eyes").start()
+
+    def _run(self) -> None:
+        reader = None
+        while True:
+            job, answer = self._jobs.get()
+            try:
+                if reader is None:
+                    reader = self._make()
+                answer.set_result(job(reader))
+            except BaseException as e:
+                answer.set_exception(e)
+
+    def ask(self, job: Callable[[Any], Any], seconds: float) -> Any:
+        answer: Future = Future()
+        self._jobs.put((job, answer))
+        return answer.result(seconds)
+
+
+class Eyes:
+    def __init__(self, own_rects: Callable[[], list[tuple[int, int, int, int]]] = lambda: [],
+                 make_reader: Callable[[], Any] = Reader, patience: float = 8.0) -> None:
+        self._own, self._make, self._patience = own_rects, make_reader, patience
+        self._worker = _Worker(make_reader)
+        self._lock = threading.Lock()
+
+    def _ask(self, job: Callable[[Any], Any], seconds: float) -> Any:
+        worker = self._worker
+        try:
+            return worker.ask(job, seconds)
+        except FutureTimeout:
+            with self._lock:  # leave the stuck thread behind; the next request gets a new one
+                if self._worker is worker:
+                    self._worker = _Worker(self._make)
+            raise Unreadable(stuck=True) from None
+        except (COMError, OSError) as e:
+            raise Unreadable() from e
 
     def front(self) -> win.Window:
-        """The user's window, even while Spasca Dive's own panel has the keyboard."""
+        """The user's window, even while our own panel or some overlay is in front."""
         w = win.foreground()
-        if w.pid == os.getpid() or not w.hwnd:
+        if not w.hwnd or w.pid == os.getpid() or win.is_overlay(w.hwnd):
             others = win.windows()
             return others[0] if others else w
         return w
 
     def scan(self, hwnd: int = 0, read: bool = False) -> View:
-        w = win.describe(hwnd) if hwnd else self.front()
-        if w.process.lower() in PASSWORD_APPS:
-            return View(w)
-        elements, text = self._thread.submit(lambda: self._get().elements(w.hwnd, w.rect, read)).result(15)
-        return View(w, elements, text)
+        """What is in the window. A window can close at any moment, so a failed
+        read moves on to the one that is in front by then. It never raises for
+        that: with nothing readable the caller gets an empty view and a note."""
+        w = win.describe(hwnd) if win.exists(hwnd) else self.front()
+        for attempt in range(4):
+            if attempt:
+                time.sleep(0.12 * attempt)
+                w = self.front()
+            if not win.exists(w.hwnd):
+                continue
+            if w.process.lower() in PASSWORD_APPS:
+                return View(w)
+            if win.not_responding(w.hwnd):
+                return View(w, note="this program is not responding")
+            try:
+                window = w
+                elements, text = self._ask(lambda r: r.elements(window.hwnd, window.rect, read), self._patience)
+                return View(w, elements, text)
+            except Unreadable as e:
+                if e.stuck:
+                    break
+        return View(w, note="its controls could not be read")
 
     def rect_now(self, element: Element):
-        return self._thread.submit(lambda: self._get().rect_now(element)).result(5)
+        try:
+            return self._ask(lambda r: r.rect_now(element), 5)
+        except Unreadable:
+            return None
 
     def name_at(self, x: int, y: int) -> str:
-        return self._thread.submit(lambda: self._get().name_at(x, y)).result(5)
+        try:
+            return self._ask(lambda r: r.name_at(x, y), 5)
+        except Unreadable:
+            return ""
 
     def focused(self) -> tuple[str, bool]:
-        return self._thread.submit(lambda: self._get().focused()).result(5)
+        try:
+            return self._ask(lambda r: r.focused(), 5)
+        except Unreadable:
+            return "", False
 
     def picture(self, whole: bool = False) -> Picture:
         from PIL import ImageDraw, ImageGrab
@@ -91,7 +165,7 @@ class Eyes:
         image = ImageGrab.grab(all_screens=True).convert("RGB")
         vx, vy = win.user32.GetSystemMetrics(76), win.user32.GetSystemMetrics(77)
         draw = ImageDraw.Draw(image)
-        hidden = [w.rect for w in win.windows() if w.process.lower() in PASSWORD_APPS]
+        hidden = [w.rect for w in win.windows(overlays=True) if w.process.lower() in PASSWORD_APPS]
         for left, top, right, bottom in [*hidden, *self._own()]:
             draw.rectangle((left - vx, top - vy, right - vx, bottom - vy), fill=(120, 120, 120))
         left, top = vx, vy

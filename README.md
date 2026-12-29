@@ -66,6 +66,10 @@ Spasca Dive starts the unmodified `claude` program on your PC and never touches 
 - Apps that run as administrator cannot be controlled.
 - Not included from OsmoDive: eye tracking, ChatGPT or local models, and connected cloud voices.
 
+## Report a problem
+
+Open an [issue](https://github.com/pragyesh85-SPT/spasca-dive/issues) and say what you asked for and what happened. `%USERPROFILE%\.spasca-dive\errors.log` helps: it has the kind of error and the place in the code, not your requests or what was on your screen.
+
 ## Develop
 
 ```powershell

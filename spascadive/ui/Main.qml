@@ -354,7 +354,7 @@ Window {
                         Switch { label: "Hands-free: only after \u201cSpasca Dive\u201d"; about: "Ignores talk that does not start with the name."; on: app.options.name_first; onToggled: v => app.setOption("name_first", v) }
                         Switch { label: "Say \u201cOn it\u201d while working"; on: app.options.fillers; onToggled: v => app.setOption("fillers", v) }
                         Text { width: parent.width; topPadding: 6; wrapMode: Text.Wrap; color: theme.muted; font.family: theme.font; font.pixelSize: 12
-                               text: "Stops everything: " + app.options.stop_phrases.join(", ") + ", or Esc twice." }
+                               text: "Stops everything: " + app.options.stop_phrases.join(", ") + ", or Esc twice.\nVersion " + app.version }
                         Item { width: parent.width; height: 40; Tap { anchors.verticalCenter: parent.verticalCenter; icon: "power"; text: "Quit Spasca Dive"; onClicked: app.quit() } }
                     }
                 }
@@ -372,7 +372,10 @@ Window {
                         color: theme.ink; selectionColor: theme.ink; selectedTextColor: theme.surface; clip: true
                         font.family: theme.font; font.pixelSize: 14
                         Accessible.name: "Type a request"
-                        onAccepted: { if (text.trim()) { app.ask(text); text = ""; field.focus = false; app.leaveKeyboard() } }
+                        onAccepted: {   // the user's window must be in front again before the job looks for it
+                            const wish = text.trim()
+                            if (wish) { text = ""; field.focus = false; app.leaveKeyboard(); app.ask(wish) }
+                        }
                         Keys.onEscapePressed: { field.focus = false; app.leaveKeyboard() }
                         Text { visible: !field.text; text: "Type a request"; color: theme.muted; font: field.font }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onPressed: mouse => { app.takeKeyboard(); field.forceActiveFocus(); mouse.accepted = false } }

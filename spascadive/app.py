@@ -15,7 +15,7 @@ from PySide6.QtCore import Property, QLockFile, QObject, Qt, QTimer, QUrl, Signa
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
-from . import router, win
+from . import __version__, router, win
 from .config import AUTO, HOME, Config
 from .engine import Engine
 from .safety import is_stop, yes_or_no
@@ -138,6 +138,7 @@ class App(QObject):
     options = Property("QVariantMap", lambda s: {k: getattr(s.cfg, k) for k in (
         "talk_key", "speak", "ask_first", "early_open", "pictures", "name_first", "fillers", "stop_phrases")}, notify=changed)
     talkKey = Property(str, lambda s: KEY_LABEL.get(s.cfg.talk_key, s.cfg.talk_key), notify=changed)
+    version = Property(str, lambda s: __version__, constant=True)
     question = Property(str, lambda s: s._question, notify=questionChanged)
     questionSeconds = Property(int, lambda s: s.cfg.confirm_timeout_s, notify=questionChanged)
     dark = Property(bool, lambda s: prefers_dark(), notify=changed)

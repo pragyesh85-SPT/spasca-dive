@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import prompt, router, safety, win
+from . import errors, prompt, router, safety, win
 from .apps import Apps
 from .claude import ClaudeError, Quick, Worker
 from .config import AUTO, HOME, Config
@@ -228,7 +228,8 @@ class Engine:
             job.result = str(e)[:1].upper() + str(e)[1:]
             self._show(job, "", "failed")
         except Exception as e:  # a job must never take the app down
-            job.result = f"Something went wrong: {type(e).__name__}: {e}"[:200]
+            errors.note(e)
+            job.result = "Something broke on my side, so I stopped. Please try again."
             self._show(job, "", "failed")
         finally:
             try:
@@ -278,7 +279,7 @@ class Engine:
         pointed = any(f" {w} " in spoken for w in ("this", "here", "that", "yeh", "ye", "yahan", "isko", "ise", "यह", "ये", "यहाँ", "इसको", "इसे"))
         now = time.monotonic()
         return prompt.turn(prompt.Scene(
-            app=f'{view.window.process.removesuffix(".exe")}, window "{prompt.one_line(view.window.title)}"',
+            app=f'{view.window.process.removesuffix(".exe")}, window "{prompt.one_line(view.window.title)}"' + (f" ({view.note})" if view.note else ""),
             controls=view.lines(), request=job.request, history=job.history,
             talk=[f'#{j.id} ({int((now - j.began) / 60)} min ago, in "{prompt.one_line(j.title, 50)}"): '
                   f'"{prompt.one_line(j.request, 140)}" -> {j.state} {prompt.one_line(j.result, 140)}' for j in self.talk],
