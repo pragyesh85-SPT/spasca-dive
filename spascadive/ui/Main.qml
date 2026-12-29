@@ -225,7 +225,7 @@ Window {
                             spacing: 8
                             Tap { text: "Yes, do it"; strong: true; onClicked: app.answer(true) }
                             Tap { text: "No"; onClicked: app.answer(false); color: theme.press }
-                            Text { text: "or hold " + app.talkKey + " and say haan / nahi"; color: theme.muted; font.family: theme.font; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: "or hold " + app.talkKey + " and say yes or no"; color: theme.muted; font.family: theme.font; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
                         }
                     }
                 }
@@ -291,7 +291,7 @@ Window {
                 }
                 Text {
                     width: parent.width; visible: win.page === "jobs" && jobs.count === 0 && !win.heard && !app.question
-                    text: "Hold " + app.talkKey + " and speak. Try \u201cNotepad kholo aur likho hello\u201d."
+                    text: "Hold " + app.talkKey + " and speak. Try \u201cOpen Notepad and write hello\u201d."
                     color: theme.muted; wrapMode: Text.Wrap; font.family: theme.font; font.pixelSize: 13
                 }
 

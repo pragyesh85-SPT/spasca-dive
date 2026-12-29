@@ -78,6 +78,8 @@ def test_steps():
     assert parse('work strong "fix it"') == Step("work", text="fix it", flag=True)
     assert parse("I will now click Save") is None and parse("done now") is None
     assert pieces('click 1 "A" | done') == ['click 1 "A"', "done"]
+    assert pieces('say "It is 5." done') == ['say "It is 5."', "done"]
+    assert pieces("I am done") == ["I am done"]
     assert pieces('type "a | b"') == ['type "a | b"']
 
 

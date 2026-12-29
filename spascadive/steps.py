@@ -128,7 +128,13 @@ def parse(raw: str) -> Step | None:
 
 def pieces(line: str) -> list[str]:
     """A plan written on one line, `click 4 "A" | done`, becomes its steps."""
-    if parse(line) is not None or " | " not in line:
+    if parse(line) is not None:
+        return [line]
+    # `say "Done." done`: the closing word slipped onto the same line.
+    m = re.fullmatch(r"(.+\S)\s+(done|look|read)", line.strip())
+    if m and parse(m[1]) is not None:
+        return [m[1], m[2]]
+    if " | " not in line:
         return [line]
     bits = [b.strip() for b in line.split(" | ")]
     return bits if all(parse(b) for b in bits) else [line]

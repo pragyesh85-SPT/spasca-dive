@@ -1,8 +1,8 @@
 # Spasca Dive
 
-Talk to your Windows PC in Hindi, English or Hinglish, and watch it do the work.
+Talk to your Windows PC and watch it do the work.
 
-"Notepad kholo aur likho, kal subah 10 baje meeting hai." The pointer glides, Notepad opens, the words appear. A small tab at the top of the screen shows what it heard, its to-do list and what it is doing now.
+"Open Notepad and write: meeting tomorrow at ten." The pointer glides, Notepad opens, the words appear. A small tab at the top of the screen shows what it heard, its to-do list and what it is doing now.
 
 It works through [Claude Code](https://code.claude.com), installed and signed in by you. Spasca Dive is an independent project, not made or endorsed by Anthropic.
 
@@ -17,7 +17,7 @@ Double-click `START.bat`. The first start sets itself up. To work in another fol
 | Do this | To |
 |---|---|
 | Hold **Right Ctrl** and speak | give a request |
-| Tap **Right Ctrl** twice | switch between English and Hindi |
+| Tap **Right Ctrl** twice | switch the listening language between English and Hindi |
 | Say "stop stop", "mayday mayday", "code red" or "ruko ruko" | stop everything |
 | Press **Esc** twice, or Stop on the tab | stop everything |
 | Click the model name on the tab | choose Auto or any model your plan has |
@@ -28,12 +28,12 @@ You can start up to three jobs side by side. They think at the same time and tak
 
 | Request | Who does it |
 |---|---|
-| "Chrome kholo", "scroll down", "copy", "search YouTube for..." | nobody: it runs at once, with no AI |
+| "Open Chrome", "scroll down", "copy", "search YouTube for..." | nobody: it runs at once, with no AI |
 | Ordinary work on the screen | the first model, Haiku |
 | Hard, or the job is stuck | the next one: Sonnet, then Opus |
 | Files, folders, code, research | a Claude Code agent in the background, with your folder's notes |
 
-Measured on a 4-core i5-6400 with Haiku: open Calculator 0.7 s, "42 ko 7 se multiply karo" 1.2 s, open Notepad and type a sentence 1.7 s, press a button by name 1.4 s, stop 0.03 s. These times start after the words are written down. Hindi speech adds about 0.7 s for a short sentence.
+Measured on a 4-core i5-6400 with Haiku: open Calculator 0.7 s, "multiply 42 by 7" 1.2 s, open Notepad and type a sentence 1.7 s, press a button by name 1.4 s, stop 0.03 s. These times start after the words are written down. Hindi speech adds about 0.7 s for a short sentence.
 
 ## What asks first
 
@@ -56,7 +56,8 @@ Spasca Dive starts the unmodified `claude` program on your PC and never touches 
 
 ## Known limits
 
-- Early version, tested on one Windows 10 PC.
+- Early version, tested on one Windows 10 PC. Speech through a live microphone and the spoken stop phrases need more testing.
+- Numbers spoken in Hindi are sometimes misheard. Say them in English.
 - Hands-free listens in English only: Windows has no Hindi dictation.
 - Apps that run as administrator cannot be controlled.
 - Not included from OsmoDive: eye tracking, ChatGPT or local models, and connected cloud voices.

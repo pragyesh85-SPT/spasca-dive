@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Property, QLockFile, QObject, Qt, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
 from . import router, win
@@ -445,7 +445,7 @@ class App(QObject):
         if self._question and not is_stop(text, self.cfg.stop_phrases):
             verdict = yes_or_no(text) if not open_mic else None
             if verdict is None:
-                self.note.emit("Say haan or nahi while you hold the key, or press a button." )
+                self.note.emit("Say yes or no while you hold the key, or press a button." )
             else:
                 self.answer(verdict)
             return
@@ -521,6 +521,7 @@ def main() -> int:
     folder = folder.resolve() if folder.is_dir() else Path.home()
     qt = QGuiApplication(sys.argv[:1])
     qt.setQuitOnLastWindowClosed(False)
+    qt.setWindowIcon(QIcon(str(Path(__file__).parent / "ui" / "icon.ico")))
     app = App(cfg, str(folder))
     qml = QQmlApplicationEngine()
     qml.rootContext().setContextProperty("app", app)

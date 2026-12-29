@@ -16,8 +16,10 @@ import numpy as np
 from faster_whisper import WhisperModel
 
 RATE = 16000
-HINT = ("Hinglish PC commands: Notepad kholo, Downloads folder kholo, PDF file dikhao, Chrome mein search karo, "
-        "WhatsApp par message bhejo, YouTube chalao, volume kam karo, ruko ruko.")
+# Whisper answers unclear speech with a sentence from its hint, so nothing here
+# may do anything by itself: no "open ...", and "ruko ruko" only ever stops.
+HINT = ("Ruko ruko ruko. Notepad mein likho, kal subah meeting hai. Calculator mein multiply karo. File ko folder mein "
+        "rakho. Chrome mein search karo. WhatsApp par message likho. YouTube par gaana. Scroll karte raho.")
 _pad = engine.pad_or_trim
 
 

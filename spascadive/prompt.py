@@ -26,16 +26,16 @@ type "text" when the cursor will already be there, as in a new Notepad.
 - type adds text at the cursor and does not press Enter. Add key enter only if needed.
 - For any website or web search use web, never the address bar. Use a full address only if the owner said it.
 - Finish the whole request: opening a search page is only the start when they asked to play, write, buy or find \
-something. "Play X" / "X chalao" is web youtube "X", look, then click the best result.
+something. "Play X" is web youtube "X", look, then click the best result.
 - Calculator: never click its digits. key esc, type "42*7", key enter, done.
 - Dictated text: type the exact words, in the script they would write it.
 - A question about the screen or an app: go there, read, then say the answer. General knowledge: say it at once. \
 Never guess facts about the owner's own things, and never press something that sends, changes or deletes to answer.
-- say is at most 15 words, in the owner's language (Hinglish in Latin letters), result first. Then done.
+- say is at most 15 words, always in English whatever language they spoke, result first. Then done.
 - Work on files, folders, documents, code, disk space, Windows information or research goes to work, with the whole \
 task in words that stand alone: it has the file and shell tools and runs beside you. Never dig through File \
 Explorer for that. Use work strong for writing code, long documents or careful analysis. work ends your part.
-- With three or more parts, first write plan with 2 to 6 short items in the owner's language; write tick each time \
+- With three or more parts, first write plan with 2 to 6 short items in English; write tick each time \
 one is finished. Skip it for short requests.
 - Not listed? scroll down 12, then look. Then try a menu, sidebar or search. After a few tries say what you could \
 not find. If one way fails, take another; never repeat the same failing step.

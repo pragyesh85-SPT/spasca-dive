@@ -18,7 +18,7 @@ _DEVANAGARI = {
     "मेडे": "mayday", "मेडै": "mayday", "मेयडे": "mayday",
     "कोड": "code", "रेड": "red",
 }
-_LATIN = {"rukho": "ruko", "rukko": "ruko", "rooko": "ruko", "mede": "mayday", "medey": "mayday"}
+_LATIN = {"rukho": "ruko", "luko": "ruko", "rukko": "ruko", "roko": "ruko", "rukko": "ruko", "rooko": "ruko", "mede": "mayday", "medey": "mayday"}
 
 
 def words(text: str) -> list[str]:
