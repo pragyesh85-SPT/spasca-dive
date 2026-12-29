@@ -15,7 +15,12 @@ Window {
     property string heard: ""
 
     width: wide + pad * 2
-    height: Math.max(panel.height, panel.goal) + pad
+    // Grow at once, shrink only after the panel has finished moving. Resizing on
+    // every frame would cut its lower edge.
+    property real held: 34
+    height: Math.max(held, panel.goal) + pad
+    Timer { id: letGo; interval: 330; onTriggered: win.held = panel.goal }
+    Connections { target: panel; function onGoalChanged() { if (panel.goal >= win.held) { letGo.stop(); win.held = panel.goal } else letGo.restart() } }
     y: 0
     visible: true
     color: "transparent"
@@ -219,8 +224,10 @@ Window {
                     Column {
                         id: ask
                         x: 14; y: 11; width: parent.width - 28; spacing: 10
-                        Text { width: parent.width; text: app.question; color: theme.ink; wrapMode: Text.Wrap; maximumLineCount: 7; elide: Text.ElideRight
+                        Text { width: parent.width; text: app.question.split("\n")[0]; color: theme.ink; wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight
                                font.family: theme.font; font.pixelSize: 14; font.weight: Font.DemiBold }
+                        Text { width: parent.width; visible: text; text: app.question.split("\n").slice(1).join(" "); color: theme.muted; wrapMode: Text.WrapAnywhere; maximumLineCount: 2; elide: Text.ElideRight
+                               font.family: "Consolas"; font.pixelSize: 11 }
                         Row {
                             spacing: 8
                             Tap { text: "Yes, do it"; strong: true; onClicked: app.answer(true) }

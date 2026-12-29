@@ -1,5 +1,9 @@
 # Spasca Dive
 
+[![Spasca Dive launch film](docs/poster.jpg)](https://pragyesh85-spt.github.io/spasca-dive/)
+
+**[Watch the film and the demo](https://pragyesh85-spt.github.io/spasca-dive/)**
+
 Talk to your Windows PC and watch it do the work.
 
 "Open Notepad and write: meeting tomorrow at ten." The pointer glides, Notepad opens, the words appear. A small tab at the top of the screen shows what it heard, its to-do list and what it is doing now.

@@ -1,2 +1,4 @@
 * text=auto
 *.bat text eol=crlf
+*.html linguist-documentation
+docs/** linguist-documentation

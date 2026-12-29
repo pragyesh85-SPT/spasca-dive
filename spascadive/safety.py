@@ -221,7 +221,11 @@ def inside(path: str, folder: str) -> bool:
 
 def judge_tool(name: str, args: dict, folder: str) -> tuple[str, str]:
     if name in ("Bash", "PowerShell"):
-        return judge_command(str(args.get("command", "")))
+        command = str(args.get("command", ""))
+        kind, why = judge_command(command)
+        said = " ".join(str(args.get("description", "")).split())[:90]
+        # The model's own words first, for people; the real command always below them.
+        return kind, f"{said}?\n{' '.join(command.split())[:220]}" if kind == ASK and said else why
     if name in ("Read", "Glob", "Grep"):
         where = " ".join(str(args.get(k, "")) for k in ("file_path", "path", "pattern", "glob"))
         if _SENSITIVE.search(where) or where.strip().startswith(("\\\\", "//")):

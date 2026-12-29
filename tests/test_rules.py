@@ -73,6 +73,9 @@ def test_files(tmp_path):
     assert s.judge_tool("Write", {"file_path": str(tmp_path / "x.bat")}, f)[0] == s.ASK
     assert s.judge_tool("Edit", {"file_path": str(tmp_path / ".env")}, f)[0] == s.ASK
     assert s.judge_tool("Read", {"file_path": "C:/Users/x/.ssh/id_rsa"}, f)[0] == s.ASK
+    kind, why = s.judge_tool("Bash", {"command": "rm a.txt", "description": "Tidy up"}, f)
+    assert kind == s.ASK and why.startswith("Tidy up?") and "rm a.txt" in why
+    assert s.judge_tool("Bash", {"command": "ls", "description": "Look"}, f)[0] == s.ALLOW
     assert s.judge_tool("Mystery", {}, f)[0] == s.ASK
 
 

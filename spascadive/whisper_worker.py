@@ -20,6 +20,8 @@ RATE = 16000
 # may do anything by itself: no "open ...", and "ruko ruko" only ever stops.
 HINT = ("Ruko ruko ruko. Notepad mein likho, kal subah meeting hai. Calculator mein multiply karo. File ko folder mein "
         "rakho. Chrome mein search karo. WhatsApp par message likho. YouTube par gaana. Scroll karte raho.")
+ENGLISH = ("Write this down for me. Add these numbers. Search the web. Put the files into folders. Reply to the message. "
+           "Stop, stop, stop.")
 _pad = engine.pad_or_trim
 
 
@@ -36,11 +38,12 @@ def write_down(model: WhisperModel, audio: np.ndarray, language: str) -> str:
     seconds = len(audio) / RATE
     frames = 1000 if seconds < 9.5 else 2000 if seconds < 19.5 else 3000
     engine.pad_or_trim = lambda a, length=3000, *, axis=-1: _pad(a, frames, axis=axis)
-    parts, _ = model.transcribe(audio, language=language, beam_size=1, initial_prompt=HINT, without_timestamps=True,
+    hint = ENGLISH if language == "en" else HINT
+    parts, _ = model.transcribe(audio, language=language, beam_size=1, initial_prompt=hint, without_timestamps=True,
                                 condition_on_previous_text=False, vad_filter=True, max_new_tokens=160)
     said = " ".join(p.text.strip() for p in parts if p.no_speech_prob < 0.7).strip()
     # On near-silence Whisper likes to repeat its hint.
-    return "" if len(said) > 24 and said.rstrip(".") in HINT else said
+    return "" if len(said) > 24 and said.rstrip(".") in hint else said
 
 
 def main() -> None:
