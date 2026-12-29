@@ -11,12 +11,12 @@ import winreg
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Property, QLockFile, QObject, Qt, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QGuiApplication, QIcon
+from PySide6.QtCore import Property, QLockFile, QObject, QPointF, QRectF, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QCursor, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
 from . import __version__, router, win
-from .config import AUTO, HOME, Config
+from .config import AUTO, DOCKS, HOME, Config
 from .engine import Engine
 from .safety import is_stop, yes_or_no
 from .voice import Ear, Keys, Mouth
@@ -42,10 +42,12 @@ class App(QObject):
     level = Signal(float)
     partial = Signal(str)
     target = Signal(float, float, str)
-    aside = Signal(float)
+    aside = Signal(bool, bool)
     note = Signal(str)
     changed = Signal()
     questionChanged = Signal()
+    moved = Signal()
+    screenChanged = Signal()
     # From any thread to the main one.
     _event = Signal(str, object)
     _move = Signal(int, int)
@@ -64,6 +66,10 @@ class App(QObject):
         self._answered = threading.Event()
         self._asking = threading.Lock()
         self._rect = (0, 0, 0, 0)
+        self._panel = (0.0, 0.0, 0.0, 0.0)
+        self._handle = 0
+        self._held, self._solid = False, True
+        self._style_lock = threading.Lock()
         self._rect_lock = threading.Lock()
         self._window: Any = None
         self._before = 0
@@ -77,7 +83,8 @@ class App(QObject):
         self.ear.language = cfg.language
         self.keys = Keys(cfg.talk_key, lambda: self._event.emit("key", "down"),
                          lambda cancelled: self._event.emit("key", "cancel" if cancelled else "up"),
-                         lambda: self._event.emit("key", "double"), lambda: self._event.emit("key", "escape"))
+                         lambda: self._event.emit("key", "double"), lambda: self._event.emit("key", "escape"),
+                         self._let_through)
         self._home = QTimer(self, singleShot=True, interval=2600)
         self._home.timeout.connect(self._go_home)
         self._tick = QTimer(self, interval=1000)
@@ -142,8 +149,10 @@ class App(QObject):
     question = Property(str, lambda s: s._question, notify=questionChanged)
     questionSeconds = Property(int, lambda s: s.cfg.confirm_timeout_s, notify=questionChanged)
     dark = Property(bool, lambda s: prefers_dark(), notify=changed)
-    screenLeft = Property(int, lambda s: QGuiApplication.primaryScreen().geometry().x(), notify=changed)
-    screenWidth = Property(int, lambda s: QGuiApplication.primaryScreen().geometry().width(), notify=changed)
+    dock = Property(str, lambda s: s.cfg.dock, notify=moved)
+    place = Property(QPointF, lambda s: QPointF(s.cfg.panel_x, s.cfg.panel_y), notify=moved)
+    # Without the taskbar, so the bottom edge is where the user sees it.
+    area = Property(QRectF, lambda s: QRectF(QGuiApplication.primaryScreen().availableGeometry()), notify=screenChanged)
 
     # ------------------------------------------------------- what QML can do
 
@@ -250,11 +259,29 @@ class App(QObject):
             win.bring_to_front(self._before)
         self._before = 0
 
-    @Slot(float)
-    def moved(self, x: float) -> None:
-        room = self.screenWidth - self._window.width()
-        self.cfg.panel_x = max(0.0, min(1.0, (x - self.screenLeft) / room)) if room > 0 else 0.5
-        self._saved()
+    @Slot(str, float, float)
+    def placed(self, dock: str, x: float, y: float) -> None:
+        """The tab was put somewhere, by dragging or in the settings."""
+        if dock in DOCKS:
+            self.cfg.dock, self.cfg.panel_x, self.cfg.panel_y = dock, x, y
+            self.cfg.save()
+            self.moved.emit()
+
+    @Slot(result=QPointF)
+    def cursor(self) -> QPointF:
+        """The pointer inside the panel's window, read from the screen."""
+        p = QCursor.pos()
+        return QPointF(p.x() - self._window.x(), p.y() - self._window.y())
+
+    @Slot(bool)
+    def hold(self, on: bool) -> None:
+        """Keep the mouse while the tab is dragged, even when it gets ahead."""
+        self._held = on
+
+    @Slot(float, float, float, float)
+    def panelAt(self, x: float, y: float, w: float, h: float) -> None:
+        self._panel = (x, y, w, h)
+        self._measure()
 
     @Slot()
     def quit(self) -> None:
@@ -267,10 +294,12 @@ class App(QObject):
 
     def attach(self, window: Any) -> None:
         self._window = window
-        self._go_home()
+        self._handle = self._hwnd()
         self._no_activate(True)
-        for signal in (window.xChanged, window.yChanged, window.widthChanged, window.heightChanged):
+        for signal in (window.xChanged, window.yChanged):
             signal.connect(self._measure)
+        screen = QGuiApplication.primaryScreen()
+        screen.availableGeometryChanged.connect(lambda _: self.screenChanged.emit())
         self._measure()
         self.engine.start()
         if self.cfg.language == "hi":
@@ -279,14 +308,39 @@ class App(QObject):
     def _hwnd(self) -> int:
         return int(self._window.winId())
 
+    def _style(self, bit: int, on: bool) -> None:
+        with self._style_lock:  # the key thread changes one bit, the main thread another
+            old = win.user32.GetWindowLongW(self._handle, -20)
+            new = old | bit if on else old & ~bit
+            if new != old:
+                win.user32.SetWindowLongW(self._handle, -20, new)
+
     def _no_activate(self, on: bool) -> None:
-        style = win.user32.GetWindowLongW(self._hwnd(), -20)
-        win.user32.SetWindowLongW(self._hwnd(), -20, style | 0x08000000 if on else style & ~0x08000000)
+        self._style(0x08000000, on)
+
+    def _let_through(self) -> None:
+        """Our window covers the screen, so it must not be there for the mouse
+        except on the panel. Runs many times a second on the key thread.
+
+        The window keeps its shape on purpose: cutting it to the panel would make
+        the apps below paint again whenever the panel moves or grows."""
+        if not self._handle:
+            return
+        x, y = win.cursor()
+        left, top, right, bottom = self._own_rect()
+        ours = self._held or (left <= x < right and top <= y < bottom)
+        if ours != self._solid:
+            if not ours and win.user32.GetAsyncKeyState(0x01) & 0x8000:
+                return  # a press that began on the panel ends there
+            self._solid = ours
+            self._style(0x20, not ours)
 
     def _measure(self) -> None:
+        if not self._window:
+            return
         ratio = self._window.devicePixelRatio()
-        pad = 22
-        x, y, w, h = self._window.x() + pad, self._window.y(), self._window.width() - 2 * pad, self._window.height() - pad
+        x, y, w, h = self._panel
+        x, y = x + self._window.x(), y + self._window.y()
         with self._rect_lock:
             self._rect = tuple(round(v * ratio) for v in (x, y, x + w, y + h))  # type: ignore[assignment]
 
@@ -296,17 +350,16 @@ class App(QObject):
 
     def covers(self, x: int, y: int) -> bool:
         left, top, right, bottom = self._own_rect()
-        return left - 6 <= x <= right + 6 and top <= y <= bottom + 6
+        return left - 6 <= x <= right + 6 and top - 6 <= y <= bottom + 6
 
     def _make_way(self, x: int, _y: int) -> None:
-        """Slide along the top so a click lands on the app, not on us."""
+        """Move to the other side, so a click lands on the app and not on us."""
         ratio = self._window.devicePixelRatio()
-        middle = self.screenLeft + self.screenWidth / 2
-        self.aside.emit(self.screenLeft if x / ratio > middle else self.screenLeft + self.screenWidth - self._window.width())
+        self.aside.emit(True, x / ratio > self._window.x() + self._window.width() / 2)
         self._home.start()
 
     def _go_home(self) -> None:
-        self.aside.emit(self.screenLeft + self.cfg.panel_x * (self.screenWidth - self._window.width()))
+        self.aside.emit(False, False)
 
     # --------------------------------------------------------------- events
 

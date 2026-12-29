@@ -6,7 +6,7 @@
 
 Talk to your Windows PC and watch it do the work.
 
-"Open Notepad and write: meeting tomorrow at ten." The pointer glides, Notepad opens, the words appear. A small tab at the top of the screen shows what it heard, its to-do list and what it is doing now.
+"Open Notepad and write: meeting tomorrow at ten." The pointer glides, Notepad opens, the words appear. A small tab on the screen shows what it heard, its to-do list and what it is doing now.
 
 It works through [Claude Code](https://code.claude.com), installed and signed in by you. Spasca Dive is an independent project, not made or endorsed by Anthropic.
 
@@ -24,6 +24,7 @@ Double-click `START.bat`. The first start sets itself up. To work in another fol
 | Tap **Right Ctrl** twice | switch the listening language between English and Hindi |
 | Say "stop stop", "mayday mayday", "code red" or "ruko ruko" | stop everything |
 | Press **Esc** twice, or Stop on the tab | stop everything |
+| Drag the tab | put it anywhere: it sticks to edges and corners, or floats free |
 | Click the model name on the tab | choose Auto or any model your plan has |
 
 You can start up to three jobs side by side. They think at the same time and take turns with the mouse. Move the mouse yourself and the job pauses.
@@ -60,6 +61,7 @@ Spasca Dive starts the unmodified `claude` program on your PC and never touches 
 
 ## Known limits
 
+- The tab stays on the main screen when you have several.
 - Early version, tested on one Windows 10 PC. Speech through a live microphone and the spoken stop phrases need more testing.
 - Numbers spoken in Hindi are sometimes misheard. Say them in English.
 - Hands-free listens in English only: Windows has no Hindi dictation.

@@ -9,19 +9,77 @@ Window {
     property string page: "jobs"            // jobs, models, settings
     property bool pinned: false             // opened by hand
     readonly property bool active: app.mic === "talk" || app.mic === "writing" || app.busy || app.question !== ""
-    readonly property bool open: pinned || active || linger.running || (hover.hovered && jobs.count > 0 && page === "jobs" && lingered)
+    readonly property bool open: !dragging && (pinned || active || linger.running || (hover.hovered && jobs.count > 0 && page === "jobs" && lingered))
     property bool lingered: false
     property real level: 0
     property string heard: ""
 
-    width: wide + pad * 2
-    // Grow at once, shrink only after the panel has finished moving. Resizing on
-    // every frame would cut its lower edge.
-    property real held: 34
-    height: Math.max(held, panel.goal) + pad
-    Timer { id: letGo; interval: 330; onTriggered: win.held = panel.goal }
-    Connections { target: panel; function onGoalChanged() { if (panel.goal >= win.held) { letGo.stop(); win.held = panel.goal } else letGo.restart() } }
-    y: 0
+    // One still, see-through window over the whole screen; the panel moves inside
+    // it. Moving or resizing the window itself is what used to flicker. It takes the
+    // mouse only while the pointer is on the panel (App._let_through).
+    // One pixel is left out, or Windows would take it for a full-screen app.
+    x: app.area.x + (has("right") ? 1 : 0)
+    y: app.area.y
+    width: app.area.width - 1
+    height: app.area.height
+    readonly property real offset: has("right") ? 1 : 0
+
+    // ---- where the panel lives: "free", or an edge, or two edges for a corner
+    property bool dragging: false
+    property bool aside: false               // out of the way of a click for a moment
+    property bool asideLeft: false
+    property string near: "free"             // the place it would stick to while dragged
+    property string last: app.dock           // so it can glide away from an edge it leaves
+    property point grip: Qt.point(0, 0)
+    property point hand: Qt.point(0, 0)      // the tab's middle while dragged
+    readonly property string dock: dragging ? near : aside ? "free" : app.dock
+    onDockChanged: if (dock !== "free") last = dock
+    function has(side) { return !aside && !dragging && app.dock.indexOf(side) >= 0 }
+    function joins(where, side) { return where.indexOf(side) >= 0 }
+    function kind(where) { const v = joins(where, "left") || joins(where, "right"), h = joins(where, "top") || joins(where, "bottom"); return v && h ? "corner" : v ? "side" : "pill" }
+    readonly property string form: open ? "open" : kind(dock)
+    readonly property size tab: form === "corner" ? Qt.size(68, 62) : form === "side" ? Qt.size(42, 112) : Qt.size(Math.max(168, head.tabWidth), 34)
+    function keep(v, low, high) { return Math.max(low, Math.min(high, v)) }
+    /** the left edge of something w wide when it lives at `where` */
+    function placeX(where, w) { const mid = app.place.x * width; return joins(where, "left") ? -offset : joins(where, "right") ? width - w : keep(mid - w / 2, 14, width - w - 14) }
+    function placeY(where, h) {
+        if (joins(where, "top")) return 0
+        if (joins(where, "bottom")) return height - h
+        const mid = app.place.y * height, small = kind(where) === "side" ? 112 : 34
+        // Opens down in the upper half of the screen and up in the lower half.
+        return keep(mid < height / 2 ? mid - small / 2 : mid + small / 2 - h, 14, height - h - 14)
+    }
+    function nearest(p) {
+        const l = p.x, r = width - p.x, t = p.y, b = height - p.y
+        const v = t < 110 ? "top" : b < 110 ? "bottom" : "", h = l < 130 ? "left" : r < 130 ? "right" : ""
+        if (v && h) return v + "-" + h
+        return t < 52 ? "top" : b < 52 ? "bottom" : l < 88 ? "left" : r < 88 ? "right" : "free"
+    }
+    property real pull: dragging && near === "free" ? 0 : 1    // 1 = held by the edge, 0 = follows the hand
+    Behavior on pull { enabled: win.dragging; NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+
+    function startDrag() {
+        const p = app.cursor()
+        grip = Qt.point(keep(panel.x + panel.width / 2 - p.x, -70, 70), keep(panel.y + 17 - p.y, -14, 14))
+        near = app.dock; hand = Qt.point(p.x + grip.x, p.y + grip.y)
+        pinned = false; linger.stop(); lingered = false
+        app.hold(true)
+        dragging = true
+    }
+    function endDrag() {
+        if (!dragging) return
+        app.placed(near, keep(hand.x / width, 0, 1), keep(hand.y / height, 0, 1))
+        dragging = false
+        app.hold(false)
+    }
+    FrameAnimation {
+        running: win.dragging
+        onTriggered: {
+            const p = app.cursor()   // the pointer on the screen, not in the window
+            win.near = win.nearest(p)
+            win.hand = Qt.point(p.x + win.grip.x, p.y + win.grip.y)
+        }
+    }
     visible: true
     color: "transparent"
     title: "Spasca Dive"
@@ -64,33 +122,57 @@ Window {
         function onLevel(value) { win.level = value; levelDrop.restart() }
         function onPartial(text) { win.heard = text; win.page = "jobs" }
         function onTarget(x, y, label) { halo.show(x, y, label) }
-        function onAside(x) { win.x = x }
+        function onAside(on, left) { win.asideLeft = left; win.aside = on }
         function onNote(text) { note.text = text; noteTimer.restart(); linger.restart() }
     }
-    Behavior on x { enabled: !drag.active; NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
 
     Item {
         id: panel
-        readonly property int tabWidth: head.implicitWidth
-        readonly property int goal: win.open ? body.y + body.implicitHeight + 14 : head.height
-        x: win.pad + (win.wide - width) / 2
-        y: 0
-        width: win.open ? win.wide : Math.max(168, tabWidth)
-        height: goal
+        readonly property real goalW: win.open ? win.wide : win.tab.width
+        readonly property real goalH: win.open ? Math.min(win.height - 28, body.y + body.implicitHeight + 14) : win.tab.height
+        readonly property real goalX: win.aside ? (win.asideLeft ? 14 : win.width - goalW - 14) : win.placeX(win.dock, goalW)
+        readonly property real goalY: win.placeY(win.aside ? app.dock : win.dock, goalH) + (win.aside && win.joins(app.dock, "top") ? 14 : win.aside && win.joins(app.dock, "bottom") ? -14 : 0)
+
+        property real restX: goalX
+        property real restY: goalY
+        Behavior on restX { enabled: !win.dragging; NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+        Behavior on restY { enabled: !win.dragging; NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+        // Dragged: the hand, or the edge it is drawn to. Both use the size of this very frame.
+        readonly property real heldX: win.joins(win.last, "left") ? -win.offset : win.joins(win.last, "right") ? win.width - width : win.hand.x - width / 2
+        readonly property real heldY: win.joins(win.last, "top") ? 0 : win.joins(win.last, "bottom") ? win.height - height : win.hand.y - height / 2
+        x: win.dragging ? (win.hand.x - width / 2) * (1 - win.pull) + win.keep(heldX, 0, win.width - width) * win.pull
+           : win.joins(win.dock, "right") ? win.width - width : restX
+        y: win.dragging ? (win.hand.y - height / 2) * (1 - win.pull) + win.keep(heldY, 0, win.height - height) * win.pull
+           : win.joins(win.dock, "bottom") ? win.height - height : restY
+        width: goalW
+        height: goalH
         Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
         Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+        onXChanged: app.panelAt(x, y, width, height)
+        onYChanged: app.panelAt(x, y, width, height)
+        onWidthChanged: app.panelAt(x, y, width, height)
+        onHeightChanged: app.panelAt(x, y, width, height)
 
         MultiEffect {
             source: plate; anchors.fill: plate
             shadowEnabled: true; shadowColor: "#000000"; shadowOpacity: theme.dark ? 0.5 : 0.24
-            shadowBlur: 0.7; shadowVerticalOffset: 5; blurMax: 24; autoPaddingEnabled: true
+            shadowBlur: 0.7; shadowVerticalOffset: win.joins(win.dock, "bottom") ? -4 : 5; blurMax: 24; autoPaddingEnabled: false
         }
-        // It hangs from the top edge like a tab: square at the top, round below.
-        Rectangle {
+        Plate {
             id: plate
-            anchors.fill: parent; anchors.topMargin: -16
-            radius: 16; color: theme.surface; border.color: theme.line; border.width: 1; visible: false
-            layer.enabled: true
+            anchors.fill: parent; anchors.margins: -win.pad
+            pad: win.pad; color: theme.surface; line: theme.line
+            visible: false; layer.enabled: true; layer.smooth: true
+            round: win.open ? 18 : win.form === "corner" ? 52 : win.form === "side" ? 18 : 17
+            atTop: win.joins(win.dock, "top") ? 1 : 0
+            atBottom: win.joins(win.dock, "bottom") ? 1 : 0
+            atLeft: win.joins(win.dock, "left") ? 1 : 0
+            atRight: win.joins(win.dock, "right") ? 1 : 0
+            Behavior on round { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
+            Behavior on atTop { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on atBottom { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on atLeft { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on atRight { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
         }
         HoverHandler { id: hover; onHoveredChanged: if (hovered && linger.running) linger.restart() }
 
@@ -102,13 +184,16 @@ Window {
             Item {
                 id: head
                 width: parent.width
-                height: win.open ? 46 : 34
-                implicitWidth: glyph.width + Math.min(230, title.implicitWidth) + chip.width + 46
+                height: win.open ? 46 : win.tab.height
+                readonly property real tabWidth: glyph.width + Math.min(230, title.implicitWidth) + chip.width + 46
+                readonly property bool wordy: win.open || win.form === "pill"
                 Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
 
                 Item {
                     id: glyph
-                    x: 14; width: 24; height: parent.height
+                    // In a corner it sits a little towards the corner, where the room is.
+                    x: head.wordy ? 14 : (parent.width - 24) / 2 + (win.form !== "corner" ? 0 : win.joins(win.dock, "left") ? -4 : 4); width: 24
+                    y: win.form !== "corner" ? 0 : win.joins(win.dock, "top") ? -4 : 4; height: win.form === "side" ? 58 : parent.height
                     readonly property string mode: app.mic === "talk" ? "listen" : (app.busy || app.mic === "writing") ? "work"
                                                    : app.mic === "hands_free" ? "listen" : "rest"
                     property real phase: 0
@@ -133,6 +218,9 @@ Window {
                 }
                 Text {
                     id: title
+                    opacity: head.wordy ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: head.wordy ? 180 : 60 } }
                     anchors { left: glyph.right; leftMargin: 9; right: win.open ? stopButton.left : chip.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     elide: Text.ElideRight
                     font.family: theme.font; font.pixelSize: 13; font.weight: Font.DemiBold
@@ -151,6 +239,9 @@ Window {
                 // Three bars for how strong a model is at work. They climb when a job is routed up.
                 Rectangle {
                     id: chip
+                    opacity: head.wordy ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: head.wordy ? 180 : 60 } }
                     anchors { right: parent.right; rightMargin: win.open ? 10 : 8; verticalCenter: parent.verticalCenter }
                     height: 26; width: chipRow.implicitWidth + 16; radius: 9
                     color: chipArea.containsMouse || win.page === "models" && win.open ? theme.hover : win.open ? theme.fill : "transparent"
@@ -178,8 +269,17 @@ Window {
                         onClicked: { if (win.open && win.page === "models") win.page = "jobs"; else { win.page = "models"; win.pinned = true } }
                     }
                 }
+                // The upright tab has no room for words: the bars alone.
+                Row {
+                    visible: win.form === "side"
+                    spacing: 2.5; anchors.horizontalCenter: parent.horizontalCenter; y: 68
+                    Repeater {
+                        model: 3
+                        Rectangle { required property int index; width: 3.5; height: 6 + index * 4; radius: 1.7; anchors.bottom: parent.bottom; color: index < app.strength ? theme.ink : theme.press }
+                    }
+                }
                 MouseArea {
-                    anchors { left: parent.left; right: win.open ? stopButton.left : chip.left; top: parent.top; bottom: parent.bottom }
+                    anchors { left: parent.left; right: win.open ? stopButton.left : head.wordy ? chip.left : parent.right; top: parent.top; bottom: parent.bottom }
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (win.open) { win.pinned = false; linger.stop(); win.lingered = false; win.page = "jobs"; app.leaveKeyboard() }
@@ -187,10 +287,8 @@ Window {
                     }
                 }
                 DragHandler {
-                    id: drag; target: null; yAxis.enabled: false
-                    property real from: 0
-                    onActiveChanged: { if (active) from = win.x; else app.moved(win.x) }
-                    onTranslationChanged: if (active) win.x = Math.max(app.screenLeft - win.pad, Math.min(app.screenLeft + app.screenWidth - win.width + win.pad, from + translation.x))
+                    target: null; cursorShape: active ? Qt.ClosedHandCursor : undefined
+                    onActiveChanged: active ? win.startDrag() : win.endDrag()
                 }
             }
 
@@ -347,6 +445,27 @@ Window {
                             Row { anchors { right: parent.right; verticalCenter: parent.verticalCenter } spacing: 6
                                 Repeater { model: [["off", "Off"], ["hands_free", "Hands-free"], ["always", "Always"]]
                                     Tap { required property var modelData; text: modelData[1]; on: app.options.speak === modelData[0]; onClicked: app.setOption("speak", modelData[0]) } } }
+                        }
+                        Item {   // the same nine places without dragging
+                            width: parent.width; height: 92
+                            Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 130; spacing: 1
+                                Text { text: "Place on the screen"; color: theme.ink; font.family: theme.font; font.pixelSize: 13 }
+                                Text { width: parent.width; text: "Or drag the tab anywhere. It sticks to edges and corners."; wrapMode: Text.Wrap; color: theme.muted; font.family: theme.font; font.pixelSize: 12 } }
+                            Grid {
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter } columns: 3; spacing: 4
+                                Repeater {
+                                    model: [["top-left", 0, 0], ["top", .5, 0], ["top-right", 1, 0], ["left", 0, .5], ["free", .5, .5], ["right", 1, .5], ["bottom-left", 0, 1], ["bottom", .5, 1], ["bottom-right", 1, 1]]
+                                    Rectangle {
+                                        required property var modelData
+                                        width: 34; height: 24; radius: 6
+                                        color: app.dock === modelData[0] ? theme.ink : spot.containsMouse ? theme.press : theme.fill
+                                        Accessible.role: Accessible.RadioButton
+                                        Accessible.name: modelData[0] === "free" ? "Middle of the screen" : modelData[0]
+                                        Rectangle { width: 9; height: 5; radius: 1.5; x: 5 + parent.modelData[1] * 15; y: 5 + parent.modelData[2] * 9; color: app.dock === parent.modelData[0] ? theme.surface : theme.muted }
+                                        MouseArea { id: spot; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: app.placed(parent.modelData[0], parent.modelData[1], parent.modelData[2]) }
+                                    }
+                                }
+                            }
                         }
                         Switch { label: "Ask before risky steps"; about: "Sending, deleting and posting wait for your yes. Payments, logins and shell commands always ask."; on: app.options.ask_first; onToggled: v => app.setOption("ask_first", v) }
                         Switch { label: "Open apps while I still talk"; about: "\u201cOpen Spotify and\u2026\u201d opens it at once."; on: app.options.early_open; onToggled: v => app.setOption("early_open", v) }

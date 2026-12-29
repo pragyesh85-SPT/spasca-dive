@@ -398,8 +398,8 @@ class Keys:
     """
 
     def __init__(self, key: str, down: Callable[[], None], up: Callable[[bool], None], double: Callable[[], None],
-                 escape: Callable[[], None]) -> None:
-        self.key = key
+                 escape: Callable[[], None], tick: Callable[[], None] = lambda: None) -> None:
+        self.key, self._tick = key, tick
         self._down, self._up, self._double, self._escape = down, up, double, escape
         threading.Thread(target=self._thread, daemon=True, name="keys").start()
 
@@ -411,6 +411,7 @@ class Keys:
         while True:
             time.sleep(0.012)
             now = time.monotonic()
+            self._tick()
             try:
                 pressed = win.key_down(self.key)
             except KeyError:

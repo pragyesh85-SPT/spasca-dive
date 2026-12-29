@@ -100,6 +100,11 @@ def test_config(tmp_path):
     f.write_text('{"model":"sonnet","stop_phrases":[],"ladder":[],"odd":1,"language":"xx"}')
     c = Config.load(f)
     assert c.model == "sonnet" and c.stop_phrases and c.ladder and c.language == "en"
+    f.write_text('{"dock":"ceiling","panel_x":7,"panel_y":"x"}')
+    c = Config.load(f)
+    assert (c.dock, c.panel_x, c.panel_y) == ("top", 1.0, 0.5)
+    f.write_text('{"dock":"bottom-left","panel_x":0.25}')
+    assert Config.load(f).dock == "bottom-left" and Config.load(f).panel_x == 0.25
     f.write_text("broken")
     assert Config.load(f).model == "auto"
 
